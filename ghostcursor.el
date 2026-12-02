@@ -6,7 +6,7 @@
 ;; URL: https://github.com/jamescherti/jc-dev
 ;; Package-Requires: ((emacs "24.3"))
 ;; Keywords: convenience
-;; Version: 0.0.9
+;; Version: 0.9.9
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; This program is free software: you can redistribute it and/or modify
