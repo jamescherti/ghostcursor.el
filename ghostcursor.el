@@ -35,15 +35,18 @@
 ;;
 ;; Does this package add real spaces to restore the column?
 ;; --------------------------------------------------------
-;; The ghostcursor package visually renders the cursor at the correct column
-;; without modifying the actual buffer text.
+;; By default, the ghostcursor package restores the cursor column by physically
+;; inserting real spaces. Alternatively, set `ghostcursor-use-virtual-overlay'
+;; to non-nil to visually render the cursor at the correct column using an
+;; overlay, without modifying the actual buffer text.
 ;;
 ;; Features:
 ;; ---------
-;; - Maintains the exact cursor column on save without modifying the
-;;   underlying buffer text.
-;; - Uses virtual overlay strings to render the cursor position.
-;; - Materializes whitespace only when the user types at the restored column.
+;; - Maintains the exact cursor column on save.
+;; - By default, restores the column by physically inserting real spaces.
+;; - Optionally renders the cursor position using a virtual overlay
+;;   (`ghostcursor-use-virtual-overlay'), materializing whitespace only when
+;;   the user types at the restored column.
 ;; - Overlays automatically clear on cursor movement or other commands.
 ;; - Operates correctly across base buffers and indirect buffers.
 
@@ -66,6 +69,13 @@ modifications occur."
 A positive depth ensures it runs late to restore the column after all other
 post-save processing is complete."
   :type 'integer
+  :group 'ghostcursor)
+
+(defcustom ghostcursor-use-virtual-overlay nil
+  "EXPERIMENTAL.
+When non-nil, use an overlay to display virtual trailing whitespace.
+When nil, restore the cursor column by physically inserting spaces."
+  :type 'boolean
   :group 'ghostcursor)
 
 (defvar-local ghostcursor--saved-column nil
@@ -139,7 +149,10 @@ A non-nil return value allows automatic activation."
             (setq ghostcursor--saved-column (or col (current-column)))))))))
 
 (defun ghostcursor--after-save-hook ()
-  "Restore the cursor to the previously saved column using a virtual overlay."
+  "Restore the cursor to the previously saved column.
+When `ghostcursor-use-virtual-overlay' is non-nil, render the cursor at the
+saved column using a virtual overlay without modifying the buffer text.
+Otherwise, restore the column by physically inserting spaces."
   (let ((win-buf (window-buffer)))
     (when (and win-buf
                (eq (current-buffer)
@@ -147,38 +160,49 @@ A non-nil return value allows automatic activation."
       (with-current-buffer win-buf
         (when (and (bound-and-true-p ghostcursor-local-mode)
                    ghostcursor--saved-column)
-          ;; nil for FORCE guarantees real spaces are NEVER inserted
-          (move-to-column ghostcursor--saved-column)
-          (let ((missing-spaces (- ghostcursor--saved-column
-                                   (current-column))))
-            (if (> missing-spaces 0)
-                ;; Build a virtual string containing padding spaces plus one
-                ;; space for cursor positioning.
-                (let ((display-spaces (make-string (1+ missing-spaces) ?\s))
-                      ;; Instantiate a zero-width overlay at point in the
-                      ;; current buffer. Both front-advance and rear-advance are
-                      ;; nil so insertions at point do not shift overlay-start.
-                      (ov (make-overlay (point) (point))))
-                  ;; Attach the 'cursor text property to the final character of
-                  ;; the virtual string. This tells the display engine to render
-                  ;; the cursor glyph at that visual column.
-                  (put-text-property missing-spaces (1+ missing-spaces)
-                                     'cursor t display-spaces)
-                  ;; Restrict the overlay display to the currently active
-                  ;; window.
-                  (overlay-put ov 'window (selected-window))
-                  ;; Set the overlay 'after-string property to display the
-                  ;; virtual spaces visually without modifying the underlying
-                  ;; buffer text.
-                  (overlay-put ov 'after-string display-spaces)
-                  ;; Store the overlay reference in the buffer-local variable
-                  ;; for tracking.
-                  (setq ghostcursor--virtual-overlay ov)
-                  ;; Register buffer-local pre-command-hook to tear down the
-                  ;; overlay or materialize spaces on user action.
-                  (add-hook 'pre-command-hook
-                            #'ghostcursor--pre-command-handler nil t))
-              (setq ghostcursor--saved-column nil))))))))
+          (if ghostcursor-use-virtual-overlay
+              ;; Overlay path: render virtual spaces without modifying text.
+              (progn
+                ;; nil for FORCE guarantees real spaces are NEVER inserted
+                (move-to-column ghostcursor--saved-column)
+                (let ((missing-spaces (- ghostcursor--saved-column
+                                         (current-column))))
+                  (if (> missing-spaces 0)
+                      ;; Build a virtual string containing padding spaces plus
+                      ;; one space for cursor positioning.
+                      (let ((display-spaces (make-string (1+ missing-spaces)
+                                                         ?\s))
+                            ;; Instantiate a zero-width overlay at point in the
+                            ;; current buffer. Both front-advance and
+                            ;; rear-advance are nil so insertions at point do
+                            ;; not shift overlay-start.
+                            (ov (make-overlay (point) (point))))
+                        ;; Attach the 'cursor text property to the final
+                        ;; character of the virtual string. This tells the
+                        ;; display engine to render the cursor glyph at that
+                        ;; visual column.
+                        (put-text-property missing-spaces
+                                           (1+ missing-spaces)
+                                           'cursor t display-spaces)
+                        ;; Restrict the overlay display to the currently
+                        ;; active window.
+                        (overlay-put ov 'window (selected-window))
+                        ;; Set the overlay 'after-string property to display
+                        ;; the virtual spaces visually without modifying the
+                        ;; underlying buffer text.
+                        (overlay-put ov 'after-string display-spaces)
+                        ;; Store the overlay reference in the buffer-local
+                        ;; variable for tracking.
+                        (setq ghostcursor--virtual-overlay ov)
+                        ;; Register buffer-local pre-command-hook to tear down
+                        ;; the overlay or materialize spaces on user action.
+                        (add-hook 'pre-command-hook
+                                  #'ghostcursor--pre-command-handler nil t))
+                    (setq ghostcursor--saved-column nil))))
+            ;; Real-spaces path: physically insert spaces to reach the saved
+            ;; column.
+            (when (not buffer-read-only)
+              (move-to-column ghostcursor--saved-column t))))))))
 
 (defun ghostcursor--enable ()
   "Enable `ghostcursor-local-mode' in eligible buffers."

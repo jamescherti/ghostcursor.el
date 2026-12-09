@@ -10,15 +10,15 @@ The **[ghostcursor](https://github.com/jamescherti/ghostcursor)** package provid
 
 Why? Because save hooks (such as `delete-trailing-whitespace`, `eglot-format-buffer`, or the *apheleia* package) often truncate trailing spaces, which can force the cursor back to the last non-whitespace character.
 
-The ghostcursor package visually renders the cursor at the correct column without modifying the actual buffer text.
+The ghostcursor package restores the cursor column after saving. By default it does this by physically inserting real spaces; alternatively, set `ghostcursor-use-virtual-overlay` to non-nil to visually render the cursor at the correct column using an overlay, without modifying the actual buffer text.
 
 **Note: If this project helps your workflow, please consider supporting the project by ⭐ starring it on GitHub and sharing it on your website, blog, Mastodon, Reddit, X, LinkedIn, or other social media platforms so other Emacs users can discover its benefits.**
 
 ## Features
 
-- Maintains the exact cursor column on save without modifying the underlying buffer text.
-- Uses virtual overlay strings to render the cursor position.
-- Materializes whitespace only when the user types at the restored column.
+- Maintains the exact cursor column on save.
+- By default, restores the column by physically inserting real spaces.
+- Optionally renders the cursor position using a virtual overlay (`ghostcursor-use-virtual-overlay`), materializing whitespace only when the user types at the restored column.
 - Overlays automatically clear on cursor movement or other commands.
 - Operates correctly across base buffers and indirect buffers.
 
